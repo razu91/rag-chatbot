@@ -93,4 +93,35 @@ class ChunkSearchServiceTest extends TestCase
             fn ($request) => $request['taskType'] === 'RETRIEVAL_QUERY'
         );
     }
+
+    public function test_it_excludes_chunks_from_incomplete_documents(): void
+    {
+        $tenant = Tenant::create([
+            'name' => 'Company A',
+            'slug' => 'company-a',
+        ]);
+
+        $document = Document::create([
+            'tenant_id' => $tenant->id,
+            'title' => 'Laravel Guide',
+            'original_name' => 'laravel.txt',
+            'status' => 'pending',
+        ]);
+
+        app(DocumentIngestionService::class)->ingest(
+            $document,
+            'Laravel is a PHP framework.',
+        );
+
+        // Simulate a document that is not yet fully processed.
+        $document->update(['status' => 'pending']);
+
+        $results = app(ChunkSearchService::class)->search(
+            $tenant->id,
+            'What is Laravel?',
+            5,
+        );
+
+        $this->assertCount(0, $results);
+    }
 }

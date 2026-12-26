@@ -5,11 +5,11 @@ namespace Tests\Feature;
 use App\Models\Document;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\Rag\DocumentIngestionService;
+use App\Jobs\ProcessDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use RuntimeException;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class DocumentUploadApiTest extends TestCase
@@ -97,33 +97,12 @@ class DocumentUploadApiTest extends TestCase
             );
     }
 
-    public function test_it_uploads_and_processes_a_text_document(): void
+    public function test_it_uploads_and_queues_a_text_document(): void
     {
         Storage::fake('local');
+        Queue::fake();
 
         $user = $this->authenticatedUser();
-
-        $this->mock(
-            DocumentIngestionService::class,
-            function ($mock): void {
-                $mock->shouldReceive('ingest')
-                    ->once()
-                    ->andReturnUsing(
-                        function (Document $document, string $text): int {
-                            $this->assertSame(
-                                'Laravel is a PHP framework.',
-                                $text,
-                            );
-
-                            $document->update([
-                                'status' => 'completed',
-                            ]);
-
-                            return 1;
-                        }
-                    );
-            }
-        );
 
         $response = $this->postJson('/api/documents', [
             'title' => 'Laravel Guide',
@@ -134,21 +113,20 @@ class DocumentUploadApiTest extends TestCase
         ]);
 
         $response
-            ->assertCreated()
+            ->assertStatus(202)
             ->assertJsonPath(
                 'message',
-                'Document uploaded and processed successfully.',
+                'Document uploaded successfully and queued for processing.',
             )
             ->assertJsonPath('document.title', 'Laravel Guide')
-            ->assertJsonPath('document.status', 'completed')
-            ->assertJsonPath('document.chunks_count', 1);
+            ->assertJsonPath('document.status', 'pending');
 
         $this->assertDatabaseHas('documents', [
             'tenant_id' => $user->tenant_id,
             'uploaded_by' => $user->id,
             'title' => 'Laravel Guide',
             'original_name' => 'laravel.txt',
-            'status' => 'completed',
+            'status' => 'pending',
         ]);
 
         $document = Document::query()
@@ -158,51 +136,14 @@ class DocumentUploadApiTest extends TestCase
         Storage::disk('local')->assertExists(
             $document->file_path
         );
-    }
 
-    public function test_it_returns_an_error_when_ingestion_fails(): void
-    {
-        Storage::fake('local');
-
-        $this->authenticatedUser();
-
-        $this->mock(
-            DocumentIngestionService::class,
-            function ($mock): void {
-                $mock->shouldReceive('ingest')
-                    ->once()
-                    ->andThrow(
-                        new RuntimeException(
-                            'Sensitive embedding API key and database details.'
-                        )
-                    );
-            }
-        );
-
-        $response = $this->postJson('/api/documents', [
-            'file' => UploadedFile::fake()->createWithContent(
-                'guide.txt',
-                'Laravel is a PHP framework.',
-            ),
-        ]);
-
-        $response
-            ->assertStatus(502)
-            ->assertJsonPath(
-                'message',
-                'Unable to upload or process the document right now.',
-            )
-            ->assertDontSee(
-                'Sensitive embedding API key and database details.'
-            );
-
-        $this->assertDatabaseCount('documents', 0);
-
-        $this->assertSame(
-            [],
-            Storage::disk('local')->allFiles('documents')
+        Queue::assertPushed(
+            ProcessDocument::class,
+            fn (ProcessDocument $job): bool =>
+                $job->documentId === $document->id
         );
     }
+
 
     public function test_it_rejects_an_empty_text_file(): void
     {

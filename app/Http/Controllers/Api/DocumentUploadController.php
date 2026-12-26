@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessDocument;
 use App\Models\Document;
-use App\Services\Rag\DocumentIngestionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -14,20 +14,15 @@ use Throwable;
 
 class DocumentUploadController extends Controller
 {
-    /**
-     * Handle the incoming request.
-     */
-    public function __invoke(Request $request, DocumentIngestionService $ingestionService): JsonResponse
+    public function __invoke(Request $request): JsonResponse
     {
         $validated = $request->validate([
-
             'file' => [
                 'required',
                 'file',
                 'mimes:txt',
                 'max:1024',
             ],
-
             'title' => [
                 'sometimes',
                 'required',
@@ -46,7 +41,7 @@ class DocumentUploadController extends Controller
 
         $file = $validated['file'];
 
-        // Validate the text content before storing the file.
+        // Validate text content before storing the file.
         $text = file_get_contents($file->getRealPath());
 
         if ($text === false || trim($text) === '') {
@@ -64,7 +59,7 @@ class DocumentUploadController extends Controller
         $document = null;
 
         try {
-            // Store the uploaded file on Laravel's private local disk.
+            // Store document on private local storage.
             $path = $file->store('documents', 'local');
 
             if ($path === false) {
@@ -73,6 +68,7 @@ class DocumentUploadController extends Controller
                 );
             }
 
+            // Create document with pending status.
             $document = Document::create([
                 'tenant_id' => $user->tenant_id,
                 'uploaded_by' => $user->id,
@@ -87,25 +83,23 @@ class DocumentUploadController extends Controller
                 'status' => 'pending',
             ]);
 
-            $chunksCount = $ingestionService->ingest(
-                $document,
-                $text,
-            );
+            // Dispatch background processing job.
+            ProcessDocument::dispatch($document->id);
 
             return response()->json([
-                'message' => 'Document uploaded and processed successfully.',
+                'message' => 'Document uploaded successfully and queued for processing.',
                 'document' => [
                     'id' => $document->id,
                     'title' => $document->title,
                     'original_name' => $document->original_name,
-                    'status' => $document->fresh()->status,
-                    'chunks_count' => $chunksCount,
+                    'status' => 'pending',
                 ],
-            ], 201);
+            ], 202);
+
         } catch (Throwable $exception) {
             report($exception);
 
-            // Remove the database record and its chunks.
+            // Clean up document record if dispatch fails.
             if ($document instanceof Document) {
                 try {
                     $document->delete();
@@ -113,22 +107,20 @@ class DocumentUploadController extends Controller
                     report($cleanupException);
 
                     Log::warning(
-                        'Unable to clean up a failed document record.',
-                        [
-                            'document_id' => $document->id,
-                        ]
+                        'Unable to clean up failed document record.',
+                        ['document_id' => $document->id]
                     );
                 }
             }
 
-            // Remove the uploaded file independently.
+            // Clean up uploaded file independently.
             if (is_string($path) && $path !== '') {
                 try {
                     $deleted = Storage::disk('local')->delete($path);
 
                     if (! $deleted) {
                         Log::warning(
-                            'Unable to clean up a failed document file.',
+                            'Unable to clean up failed document file.',
                             ['file_path' => $path]
                         );
                     }
@@ -136,14 +128,14 @@ class DocumentUploadController extends Controller
                     report($cleanupException);
 
                     Log::warning(
-                        'An exception occurred during document file cleanup.',
+                        'Exception occurred during document file cleanup.',
                         ['file_path' => $path]
                     );
                 }
             }
 
             return response()->json([
-                'message' => 'Unable to upload or process the document right now.',
+                'message' => 'Unable to upload the document right now.',
             ], 502);
         }
     }

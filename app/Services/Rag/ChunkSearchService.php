@@ -41,6 +41,9 @@ class ChunkSearchService
 
         return DocumentChunk::query()
             ->where('tenant_id', $tenantId)
+            ->whereHas('document', function ($query) {
+                $query->where('status', 'completed');
+            })
             ->whereNotNull('embedding')
             ->select('*')
             ->selectRaw(
