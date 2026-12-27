@@ -18,6 +18,10 @@ class ChunkSearchServiceTest extends TestCase
     {
         parent::setUp();
 
+        config()->set(
+            'services.gemini.api_key',
+            'test-api-key'
+        );
         // Prevent real Gemini API calls in automated tests.
         Http::fake([
             '*generativelanguage.googleapis.com/*' => Http::response([

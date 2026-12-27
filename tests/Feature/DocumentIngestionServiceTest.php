@@ -18,6 +18,10 @@ class DocumentIngestionServiceTest extends TestCase
     {
         parent::setUp();
 
+        config()->set(
+            'services.gemini.api_key',
+            'test-api-key'
+        );
         // Never make real Gemini API calls during tests.
         Http::fake([
             '*generativelanguage.googleapis.com/*' => Http::response([
