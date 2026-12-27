@@ -8,7 +8,7 @@ use RuntimeException;
 class RagService
 {
     public function __construct(
-        private readonly ChunkSearchService $chunkSearchService,
+        private readonly HybridSearchService $hybridSearchService,
     ) {}
 
     public function answer(
@@ -23,8 +23,8 @@ class RagService
         }
 
         // 1. Retrieve relevant chunks for this tenant.
-        $chunks = $this->chunkSearchService->search(
-            $tenantId,
+        $chunks = $this->hybridSearchService->search(
+            (int) $tenantId,
             $question,
             $limit,
         );

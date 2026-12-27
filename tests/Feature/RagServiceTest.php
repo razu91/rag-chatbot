@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\DocumentChunk;
-use App\Services\Rag\ChunkSearchService;
+use App\Services\Rag\HybridSearchService;
 use App\Services\Rag\RagService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Http;
@@ -27,7 +27,7 @@ class RagServiceTest extends TestCase
 
         $chunks = new Collection([$chunk]);
 
-        $search = $this->mock(ChunkSearchService::class);
+        $search = $this->mock(HybridSearchService::class);
 
         $search->shouldReceive('search')
             ->once()
@@ -77,7 +77,7 @@ class RagServiceTest extends TestCase
 
     public function test_it_returns_a_fallback_when_no_chunks_are_found(): void
     {
-        $search = $this->mock(ChunkSearchService::class);
+        $search = $this->mock(HybridSearchService::class);
 
         $search->shouldReceive('search')
             ->once()
