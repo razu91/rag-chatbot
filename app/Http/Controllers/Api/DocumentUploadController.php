@@ -20,7 +20,7 @@ class DocumentUploadController extends Controller
             'file' => [
                 'required',
                 'file',
-                'mimes:txt',
+                'mimes:txt,pdf',
                 'max:1024',
             ],
             'title' => [
@@ -41,25 +41,26 @@ class DocumentUploadController extends Controller
 
         $file = $validated['file'];
 
-        // Validate text content before storing the file.
-        $text = file_get_contents($file->getRealPath());
+        // Validate TXT content before storing.
+        if ($file->getMimeType() === 'text/plain') {
+            $text = file_get_contents($file->getRealPath());
 
-        if ($text === false || trim($text) === '') {
-            return response()->json([
-                'message' => 'The uploaded document must not be empty.',
-                'errors' => [
-                    'file' => [
-                        'The uploaded document must not be empty.',
+            if ($text === false || trim($text) === '') {
+                return response()->json([
+                    'message' => 'The uploaded document must not be empty.',
+                    'errors' => [
+                        'file' => [
+                            'The uploaded document must not be empty.',
+                        ],
                     ],
-                ],
-            ], 422);
+                ], 422);
+            }
         }
 
         $path = null;
         $document = null;
 
         try {
-            // Store document on private local storage.
             $path = $file->store('documents', 'local');
 
             if ($path === false) {
@@ -68,7 +69,6 @@ class DocumentUploadController extends Controller
                 );
             }
 
-            // Create document with pending status.
             $document = Document::create([
                 'tenant_id' => $user->tenant_id,
                 'uploaded_by' => $user->id,
@@ -83,7 +83,6 @@ class DocumentUploadController extends Controller
                 'status' => 'pending',
             ]);
 
-            // Dispatch background processing job.
             ProcessDocument::dispatch($document->id);
 
             return response()->json([
@@ -99,7 +98,6 @@ class DocumentUploadController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            // Clean up document record if dispatch fails.
             if ($document instanceof Document) {
                 try {
                     $document->delete();
@@ -113,7 +111,6 @@ class DocumentUploadController extends Controller
                 }
             }
 
-            // Clean up uploaded file independently.
             if (is_string($path) && $path !== '') {
                 try {
                     $deleted = Storage::disk('local')->delete($path);
