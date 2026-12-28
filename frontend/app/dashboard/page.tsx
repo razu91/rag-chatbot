@@ -135,6 +135,7 @@ export default function DashboardPage() {
     }, [router]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Load dashboard data when the page mounts.
         void loadDashboard();
     }, [loadDashboard]);
 

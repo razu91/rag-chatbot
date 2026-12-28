@@ -334,7 +334,9 @@ export default function ChatPage() {
 
         if (!conversationExists) return;
 
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Sync the URL-selected conversation with chat state.
         void handleSelectConversation(conversationId);
+
     }, [conversations, handleSelectConversation, loadingHistory]);
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -942,7 +944,7 @@ export default function ChatPage() {
                         </h2>
 
                         <p className="mt-3 text-sm leading-6 text-slate-500">
-                            Are you sure you want to delete "{deletingConversation.title}"?
+                            Are you sure you want to delete &quot;{deletingConversation.title}&quot;?
                             This will permanently delete its messages too.
                         </p>
 

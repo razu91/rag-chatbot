@@ -80,6 +80,7 @@ export default function DocumentsPage() {
     }, [page, router]);
 
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- Load documents when the page or pagination changes.
         void loadDocuments();
     }, [loadDocuments]);
 
@@ -528,7 +529,7 @@ export default function DocumentsPage() {
                         >
                             Are you sure you want to delete{" "}
                             <span className="font-semibold text-slate-900">
-                                "{documentToDelete.title}"
+                                &quot;{documentToDelete.title}&quot;
                             </span>
                             ? This action cannot be undone.
                         </p>
