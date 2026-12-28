@@ -1,12 +1,17 @@
 
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import {
+  FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ApiError, apiRequest } from "../../../lib/api";
 import Button from "../../../components/ui/Button";
-import Card from "../../../components/ui/Card";
 
 interface ChatSource {
   chunk_id: number;
@@ -46,20 +51,57 @@ interface ChatResponse {
   sources: ChatSource[];
 }
 
+type HistoryGroup = {
+  label: string;
+  conversations: Conversation[];
+};
+
+function getHistoryGroup(dateString: string): string {
+  const date = new Date(dateString);
+  const now = new Date();
+
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+
+  const startOfDate = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  );
+
+  const daysAgo = Math.floor(
+    (startOfToday.getTime() - startOfDate.getTime()) /
+      (1000 * 60 * 60 * 24),
+  );
+
+  if (daysAgo <= 0) return "Today";
+  if (daysAgo === 1) return "Yesterday";
+  if (daysAgo <= 7) return "Previous 7 Days";
+
+  return "Older";
+}
+
 export default function ChatPage() {
   const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const [question, setQuestion] = useState("");
+  const [search, setSearch] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
+  const [activeConversationId, setActiveConversationId] =
+    useState<number | null>(null);
+
   const [sending, setSending] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [error, setError] = useState("");
   const [historyError, setHistoryError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     async function loadConversations() {
@@ -94,6 +136,33 @@ export default function ChatPage() {
     });
   }, [messages, sending]);
 
+  const groupedConversations = useMemo(() => {
+    const filtered = conversations.filter((conversation) =>
+      conversation.title.toLowerCase().includes(search.toLowerCase()),
+    );
+
+    const groups: HistoryGroup[] = [];
+    const groupOrder = [
+      "Today",
+      "Yesterday",
+      "Previous 7 Days",
+      "Older",
+    ];
+
+    for (const label of groupOrder) {
+      const items = filtered.filter(
+        (conversation) =>
+          getHistoryGroup(conversation.updated_at) === label,
+      );
+
+      if (items.length > 0) {
+        groups.push({ label, conversations: items });
+      }
+    }
+
+    return groups;
+  }, [conversations, search]);
+
   async function refreshConversations() {
     const response = await apiRequest<ConversationListResponse>(
       "/api/conversations",
@@ -112,10 +181,25 @@ export default function ChatPage() {
     textareaRef.current?.focus();
   }
 
-  async function handleSelectConversation(id: number) {
-    if (sending || loadingConversation) {
-      return;
+  async function handleLogout() {
+    setLoggingOut(true);
+    setError("");
+
+    try {
+        await apiRequest("/logout", {
+        method: "POST",
+        });
+
+        router.replace("/login");
+        router.refresh();
+    } catch {
+        setError("Unable to sign out. Please try again.");
+        setLoggingOut(false);
     }
+    }
+
+  async function handleSelectConversation(id: number) {
+    if (sending || loadingConversation) return;
 
     setActiveConversationId(id);
     setMessages([]);
@@ -182,7 +266,12 @@ export default function ChatPage() {
         response.assistant_message,
       ]);
 
-      await refreshConversations();
+      try {
+        await refreshConversations();
+      } catch {
+        // The chat response is already saved.
+        // History will refresh on the next page load.
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         router.replace("/login");
@@ -203,176 +292,293 @@ export default function ChatPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+    <main className="flex h-screen overflow-hidden bg-white text-slate-900">
+
+      {/* Sidebar */}
+      <aside className="flex w-72 shrink-0 flex-col border-r border-slate-200 bg-slate-50">
+
+        {/* Brand */}
+        <div className="flex h-16 items-center px-5">
           <Link
             href="/dashboard"
-            className="text-lg font-bold text-slate-900"
+            className="flex items-center gap-3 text-lg font-bold tracking-tight"
           >
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              R
+            </span>
             RAG Chatbot
           </Link>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/dashboard/documents"
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
-            >
-              Manage documents
-            </Link>
+        {/* New chat */}
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={handleNewChat}
+            disabled={sending || loadingConversation}
+            className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50"
+          >
+            <span className="text-xl leading-none">+</span>
+            New chat
+          </button>
+        </div>
 
-            <Link
-              href="/dashboard"
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+        {/* Search */}
+        <div className="px-3 pt-5">
+          <div className="relative">
+            <svg
+              className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
             >
-              ← Back to dashboard
-            </Link>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-4-4" />
+            </svg>
+
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search conversations"
+              aria-label="Search conversations"
+              className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+            />
           </div>
         </div>
-      </header>
 
-      <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row">
-        <aside className="w-full shrink-0 lg:w-72">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <Button
-              type="button"
-              onClick={handleNewChat}
-              disabled={sending || loadingConversation}
-            >
-              + New chat
-            </Button>
+        {/* History heading */}
+        <div className="flex items-center justify-between px-5 pb-2 pt-6">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Your conversations
+          </h2>
 
-            <div className="mb-3 mt-6 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">
-                Recent conversations
-              </h2>
+          <span className="text-xs text-slate-400">
+            {conversations.length}
+          </span>
+        </div>
 
-              <span className="text-xs text-slate-400">
-                {conversations.length}
-              </span>
-            </div>
+        {/* Conversation list */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
 
-            {loadingHistory && (
-              <p className="py-4 text-sm text-slate-400">
-                Loading history...
+          {loadingHistory && (
+            <p className="px-3 py-5 text-sm text-slate-400">
+              Loading history...
+            </p>
+          )}
+
+          {historyError && (
+            <p role="alert" className="px-3 py-4 text-sm text-red-600">
+              {historyError}
+            </p>
+          )}
+
+          {!loadingHistory && !historyError && conversations.length === 0 && (
+            <p className="px-3 py-5 text-sm leading-6 text-slate-400">
+              No conversations yet. Start a new chat to see your history here.
+            </p>
+          )}
+
+          {!loadingHistory &&
+            !historyError &&
+            conversations.length > 0 &&
+            groupedConversations.length === 0 && (
+              <p className="px-3 py-5 text-sm text-slate-400">
+                No conversations found.
               </p>
             )}
 
-            {historyError && (
-              <p role="alert" className="py-3 text-sm text-red-600">
-                {historyError}
-              </p>
-            )}
+          <div className="space-y-5">
+            {groupedConversations.map((group) => (
+              <div key={group.label}>
+                <h3 className="px-3 pb-2 text-xs font-medium text-slate-400">
+                  {group.label}
+                </h3>
 
-            {!loadingHistory &&
-              !historyError &&
-              conversations.length === 0 && (
-                <p className="py-4 text-sm leading-6 text-slate-400">
-                  No conversations yet. Start a new chat to see your history
-                  here.
-                </p>
-              )}
+                <div className="space-y-1">
+                  {group.conversations.map((conversation) => {
+                    const isActive =
+                      activeConversationId === conversation.id;
 
-            <div className="max-h-[55vh] space-y-1 overflow-y-auto lg:max-h-[65vh]">
-              {conversations.map((conversation) => {
-                const isActive =
-                  activeConversationId === conversation.id;
+                    return (
+                      <button
+                        key={conversation.id}
+                        type="button"
+                        onClick={() =>
+                          handleSelectConversation(conversation.id)
+                        }
+                        disabled={sending || loadingConversation}
+                        aria-current={isActive ? "page" : undefined}
+                        className={`group flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition disabled:opacity-50 ${
+                          isActive
+                            ? "bg-indigo-100 text-indigo-800"
+                            : "text-slate-600 hover:bg-slate-200/70"
+                        }`}
+                      >
+                        <svg
+                          className="h-4 w-4 shrink-0 opacity-60"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          aria-hidden="true"
+                        >
+                          <path d="M8 10h8M8 14h5" />
+                          <path d="M5 19l-1 2 4-2h9a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 1 2.3Z" />
+                        </svg>
 
-                return (
-                  <button
-                    key={conversation.id}
-                    type="button"
-                    onClick={() => handleSelectConversation(conversation.id)}
-                    disabled={sending || loadingConversation}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`w-full rounded-lg px-3 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                      isActive
-                        ? "bg-indigo-50 text-indigo-700"
-                        : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    <span className="block truncate text-sm font-medium">
-                      {conversation.title}
-                    </span>
-
-                    <span className="mt-1 block text-xs text-slate-400">
-                      {conversation.messages_count ?? 0} messages
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">
+                            {conversation.title}
+                          </span>
+                          <span className="mt-1 block text-xs opacity-60">
+                            {conversation.messages_count ?? 0} messages
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
-        </aside>
+        </div>
 
-        <section className="flex min-w-0 flex-1 flex-col">
-          <div className="mb-5">
-            <h1 className="text-2xl font-bold text-slate-900">
+        {/* Sidebar footer */}
+        <div className="border-t border-slate-200 p-3">
+            <Link
+                href="/dashboard/documents"
+                className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-slate-600 transition hover:bg-slate-200/70 hover:text-slate-900"
+            >
+                <span>▤</span>
+                Manage documents
+            </Link>
+
+            <Link
+                href="/dashboard"
+                className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-slate-600 transition hover:bg-slate-200/70 hover:text-slate-900"
+            >
+                <span>←</span>
+                Back to dashboard
+            </Link>
+
+            <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+            >
+                <span>↪</span>
+                {loggingOut ? "Signing out..." : "Log out"}
+            </button>
+        </div>
+      </aside>
+
+      {/* Main chat area */}
+      <section className="flex min-w-0 flex-1 flex-col bg-white">
+
+        {/* Top bar */}
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-6">
+          <div>
+            <h1 className="text-sm font-semibold text-slate-800">
               AI Knowledge Assistant
             </h1>
-
-            <p className="mt-2 text-sm text-slate-500">
-              Ask questions about your uploaded documents.
+            <p className="text-xs text-slate-400">
+              Your document-powered assistant
             </p>
           </div>
 
-          <Card className="flex min-h-[600px] flex-1 flex-col" padding="md">
-            <div className="flex-1 space-y-6">
-              {loadingConversation && (
-                <div
-                  role="status"
-                  className="flex min-h-[350px] items-center justify-center text-sm text-slate-500"
-                >
-                  Loading conversation...
-                </div>
-              )}
+          <span className="hidden rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 sm:inline-flex">
+            ● Knowledge base connected
+          </span>
+        </header>
 
-              {!loadingConversation && messages.length === 0 && (
-                <div className="flex min-h-[350px] flex-col items-center justify-center text-center">
-                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-100 text-2xl">
-                    ✨
+        {/* Messages */}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-5 py-8 sm:px-8">
+
+            {loadingConversation && (
+              <div
+                role="status"
+                className="flex flex-1 items-center justify-center text-sm text-slate-400"
+              >
+                Loading conversation...
+              </div>
+            )}
+
+            {!loadingConversation && messages.length === 0 && (
+              <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
+                <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-50 text-3xl">
+                  ✨
+                </div>
+
+                <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+                  What can I help you with?
+                </h2>
+
+                <p className="mt-3 max-w-md text-sm leading-7 text-slate-500">
+                  Ask anything about your uploaded documents. I will search
+                  your knowledge base and generate an answer using relevant
+                  information.
+                </p>
+
+                <div className="mt-8 grid w-full max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 p-4 text-left">
+                    <p className="text-sm font-medium text-slate-700">
+                      Ask questions
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-slate-400">
+                      Get answers from your uploaded documents.
+                    </p>
                   </div>
 
-                  <h2 className="text-lg font-semibold text-slate-900">
-                    What would you like to know?
-                  </h2>
-
-                  <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">
-                    Ask a question about your knowledge base. I will search
-                    your uploaded documents and generate an answer using
-                    relevant information.
-                  </p>
+                  <div className="rounded-xl border border-slate-200 p-4 text-left">
+                    <p className="text-sm font-medium text-slate-700">
+                      Explore sources
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-slate-400">
+                      See which document chunks support an answer.
+                    </p>
+                  </div>
                 </div>
-              )}
+              </div>
+            )}
 
-              {!loadingConversation &&
-                messages.map((message) => (
+            {!loadingConversation && (
+              <div className="space-y-9">
+                {messages.map((message) => (
                   <div
                     key={message.id}
-                    className={`flex ${
-                      message.role === "user"
-                        ? "justify-end"
-                        : "justify-start"
+                    className={`flex gap-4 ${
+                      message.role === "user" ? "justify-end" : "justify-start"
                     }`}
                   >
+                    {message.role === "assistant" && (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
+                        AI
+                      </div>
+                    )}
+
                     <div
-                      className={`max-w-[90%] sm:max-w-[80%] ${
+                      className={`min-w-0 ${
                         message.role === "user"
-                          ? "rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-3 text-white"
-                          : "w-full"
+                          ? "max-w-[85%] rounded-2xl rounded-br-md bg-slate-100 px-5 py-3"
+                          : "flex-1 pt-1"
                       }`}
                     >
                       {message.role === "assistant" && (
-                        <div className="mb-2 text-sm font-semibold text-indigo-700">
+                        <p className="mb-2 text-sm font-semibold text-slate-800">
                           AI Assistant
-                        </div>
+                        </p>
                       )}
 
                       <div
                         className={`whitespace-pre-wrap break-words text-sm leading-7 ${
                           message.role === "user"
-                            ? "text-white"
-                            : "text-slate-800"
+                            ? "text-slate-800"
+                            : "text-slate-700"
                         }`}
                       >
                         {message.content}
@@ -381,8 +587,8 @@ export default function ChatPage() {
                       {message.role === "assistant" &&
                         message.sources &&
                         message.sources.length > 0 && (
-                          <div className="mt-5 border-t border-slate-200 pt-4">
-                            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          <div className="mt-6 border-t border-slate-100 pt-4">
+                            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
                               Sources ({message.sources.length})
                             </h3>
 
@@ -390,9 +596,9 @@ export default function ChatPage() {
                               {message.sources.map((source) => (
                                 <div
                                   key={source.chunk_id}
-                                  className="rounded-lg border border-slate-200 bg-slate-50 p-3"
+                                  className="rounded-xl border border-slate-200 bg-slate-50 p-4"
                                 >
-                                  <p className="mb-2 text-xs font-medium text-slate-500">
+                                  <p className="mb-2 text-xs font-semibold text-slate-500">
                                     Document #{source.document_id}
                                     {" · "}
                                     Chunk #{source.chunk_id}
@@ -414,63 +620,81 @@ export default function ChatPage() {
                           </p>
                         )}
                     </div>
+
+                    {message.role === "user" && (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-600">
+                        You
+                      </div>
+                    )}
                   </div>
                 ))}
 
-              {sending && (
-                <div className="flex justify-start">
-                  <div
-                    className="rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-500"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    Searching documents and generating an answer...
+                {sending && (
+                  <div className="flex items-center gap-4" role="status">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
+                      AI
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                      Searching documents and generating an answer...
+                    </div>
                   </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-
-            {error && (
-              <div
-                role="alert"
-                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-              >
-                {error}
+                )}
               </div>
             )}
 
-            <form
-              onSubmit={handleSubmit}
-              className="mt-6 border-t border-slate-100 pt-5"
-            >
-              <label htmlFor="chat-question" className="sr-only">
-                Ask a question
-              </label>
+            <div ref={messagesEndRef} />
+          </div>
+        </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <textarea
-                  ref={textareaRef}
-                  id="chat-question"
-                  value={question}
-                  onChange={(event) => setQuestion(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === "Enter" &&
-                      !event.shiftKey &&
-                      !event.nativeEvent.isComposing
-                    ) {
-                      event.preventDefault();
-                      event.currentTarget.form?.requestSubmit();
-                    }
-                  }}
-                  placeholder="Ask something about your documents..."
-                  rows={3}
-                  maxLength={4000}
-                  disabled={sending || loadingConversation}
-                  className="min-h-20 flex-1 resize-y rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100"
-                />
+        {/* Error */}
+        {error && (
+          <div
+            role="alert"
+            className="mx-auto mb-3 w-full max-w-3xl px-5 text-sm text-red-600"
+          >
+            {error}
+          </div>
+        )}
+
+        {/* Composer */}
+        <div className="shrink-0 border-t border-slate-100 bg-white px-5 py-5 sm:px-8">
+          <form
+            onSubmit={handleSubmit}
+            className="mx-auto w-full max-w-3xl"
+          >
+            <label htmlFor="chat-question" className="sr-only">
+              Ask a question
+            </label>
+
+            <div className="rounded-2xl border border-slate-300 bg-white p-3 shadow-sm transition focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
+              <textarea
+                ref={textareaRef}
+                id="chat-question"
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                placeholder="Message your knowledge assistant..."
+                rows={2}
+                maxLength={4000}
+                disabled={sending || loadingConversation}
+                className="max-h-40 min-h-14 w-full resize-y bg-transparent px-2 py-2 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50"
+              />
+
+              <div className="flex items-center justify-between px-1 pt-2">
+                <span className="text-xs text-slate-400">
+                  Enter to send · Shift + Enter for a new line
+                  {" · "}
+                  {question.length}/4000
+                </span>
 
                 <Button
                   type="submit"
@@ -480,18 +704,17 @@ export default function ChatPage() {
                     question.trim().length < 2
                   }
                 >
-                  {sending ? "Thinking..." : "Send message"}
+                  {sending ? "Thinking..." : "Send ↑"}
                 </Button>
               </div>
+            </div>
 
-              <p className="mt-2 text-xs text-slate-400">
-                Press Enter to send. Shift + Enter for a new line.{" "}
-                {question.length}/4000
-              </p>
-            </form>
-          </Card>
-        </section>
-      </div>
+            <p className="mt-3 text-center text-xs text-slate-400">
+              AI responses may not always be accurate. Verify important information with the original documents.
+            </p>
+          </form>
+        </div>
+      </section>
     </main>
   );
 }
