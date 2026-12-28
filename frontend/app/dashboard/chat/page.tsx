@@ -111,12 +111,23 @@ export default function ChatPage() {
             RAG Chatbot
           </Link>
 
-          <Link
-            href="/dashboard/documents"
-            className="text-sm font-medium text-slate-600 hover:text-indigo-600"
-          >
-            Manage documents
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+                href="/dashboard/documents"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+            >
+                <span aria-hidden="true">▤</span>
+                Manage documents
+            </Link>
+
+            <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+            >
+                <span aria-hidden="true">←</span>
+                Back to dashboard
+            </Link>
+          </div>
         </div>
       </header>
 
