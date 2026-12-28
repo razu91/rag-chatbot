@@ -33,6 +33,7 @@ interface UploadResponse {
 export default function DocumentsPage() {
   const router = useRouter();
 
+  const [success, setSuccess] = useState("");
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -101,6 +102,7 @@ export default function DocumentsPage() {
 
     setUploading(true);
     setError("");
+    setSuccess("");
 
     const formData = new FormData();
     formData.append("file", file);
@@ -109,23 +111,25 @@ export default function DocumentsPage() {
       formData.append("title", title.trim());
     }
 
+    const form = event.currentTarget;
+
     try {
-      await apiRequest<UploadResponse>("/api/documents", {
-        method: "POST",
-        body: formData,
-      });
 
-      setFile(null);
-      setTitle("");
+        const response = await apiRequest<UploadResponse>("/api/documents", {
+            method: "POST",
+            body: formData,
+        });
 
-      const form = event.currentTarget;
-      form.reset();
+        setSuccess(response.message);
+        setFile(null);
+        setTitle("");
+        form.reset();
 
-      if (page !== 1) {
-        setPage(1);
-      } else {
-        await loadDocuments();
-      }
+        if (page !== 1) {
+            setPage(1);
+        } else {
+            await loadDocuments();
+        }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -264,6 +268,15 @@ export default function DocumentsPage() {
           >
             {error}
           </div>
+        )}
+
+        {success && (
+            <div
+                role="status"
+                className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+            >
+                {success}
+            </div>
         )}
 
         <Card>
