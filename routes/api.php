@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\DocumentUploadController;
+use App\Http\Controllers\Api\ConversationController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -28,4 +29,9 @@ Route::middleware('auth:sanctum')->group(function () {
         DocumentController::class,
         'destroy',
     ])->whereNumber('id');
+
+    Route::get('/conversations', [ConversationController::class, 'index']);
+
+    Route::get('/conversations/{id}', [ConversationController::class, 'show'])
+    ->whereNumber('id');
 });
