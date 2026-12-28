@@ -57,4 +57,59 @@ class ConversationController extends Controller
             'conversation' => $conversation,
         ]);
     }
+
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'min:1', 'max:100'],
+        ]);
+
+        $user = $request->user();
+
+        $conversation = $user->conversations()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($id)
+            ->first();
+
+        if (! $conversation) {
+            return response()->json([
+                'message' => 'Conversation not found.',
+            ], 404);
+        }
+
+        $conversation->update([
+            'title' => trim($validated['title']),
+        ]);
+
+        return response()->json([
+            'message' => 'Conversation renamed successfully.',
+            'conversation' => $conversation->only([
+                'id',
+                'title',
+                'updated_at',
+            ]),
+        ]);
+    }
+
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+
+        $conversation = $user->conversations()
+            ->where('tenant_id', $user->tenant_id)
+            ->whereKey($id)
+            ->first();
+
+        if (! $conversation) {
+            return response()->json([
+                'message' => 'Conversation not found.',
+            ], 404);
+        }
+
+        $conversation->delete();
+
+        return response()->json([
+            'message' => 'Conversation deleted successfully.',
+        ]);
+    }
 }
