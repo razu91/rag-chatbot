@@ -85,15 +85,18 @@ export default function DocumentsPage() {
     }, [loadDocuments]);
 
     async function handleUpload(event: React.FormEvent<HTMLFormElement>) {
+
         event.preventDefault();
 
         if (!file) {
-            setError("Please select a text file.");
+            setError("Please select a document.");
             return;
         }
 
-        if (!file.name.toLowerCase().endsWith(".txt")) {
-            setError("Only .txt files are supported.");
+        const extension = file.name.split(".").pop()?.toLowerCase();
+
+        if (!["txt", "pdf"].includes(extension ?? "")) {
+            setError("Only .txt and .pdf files are supported.");
             return;
         }
 
@@ -288,7 +291,7 @@ export default function DocumentsPage() {
                     </h2>
 
                     <p className="mt-1 text-sm text-slate-500">
-                        Supported format: TXT. Maximum file size: 1 MB.
+                        Supported format: TXT, PDF. Maximum file size: 1 MB.
                     </p>
 
                     <form onSubmit={handleUpload} className="mt-5 space-y-4">
@@ -306,13 +309,13 @@ export default function DocumentsPage() {
                                 htmlFor="document-file"
                                 className="block text-sm font-medium text-slate-700"
                             >
-                                Text file <span className="text-red-500">*</span>
+                                Document file <span className="text-red-500">*</span>
                             </label>
 
                             <input
                                 id="document-file"
                                 type="file"
-                                accept=".txt,text/plain"
+                                accept=".txt,.pdf,text/plain,application/pdf"
                                 required
                                 disabled={uploading}
                                 onChange={(event) =>
@@ -359,7 +362,7 @@ export default function DocumentsPage() {
                                 No documents yet
                             </h3>
                             <p className="mt-2 text-sm text-slate-500">
-                                Upload your first text document to get started.
+                                Upload your first document to get started.
                             </p>
                         </div>
                     ) : (

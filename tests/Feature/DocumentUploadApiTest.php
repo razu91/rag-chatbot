@@ -52,15 +52,15 @@ class DocumentUploadApiTest extends TestCase
         $response->assertUnauthorized();
     }
 
-    public function test_it_rejects_non_text_files(): void
+    public function test_it_rejects_unsupported_files(): void
     {
         $this->authenticatedUser();
 
         $response = $this->postJson('/api/documents', [
             'file' => UploadedFile::fake()->create(
-                'guide.pdf',
+                'image.jpg',
                 10,
-                'application/pdf',
+                'image/jpeg',
             ),
         ]);
 
@@ -215,6 +215,40 @@ class DocumentUploadApiTest extends TestCase
         $this->assertSame(
             [],
             Storage::disk('local')->allFiles('documents')
+        );
+    }
+
+    public function test_it_uploads_and_queues_a_pdf_document(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+
+        $user = $this->authenticatedUser();
+
+        $response = $this->postJson('/api/documents', [
+            'title' => 'PDF Guide',
+            'file' => UploadedFile::fake()->create(
+                'guide.pdf',
+                10,
+                'application/pdf',
+            ),
+        ]);
+
+        $response
+            ->assertStatus(202)
+            ->assertJsonPath('document.title', 'PDF Guide')
+            ->assertJsonPath('document.status', 'pending');
+
+        $document = Document::query()
+            ->where('uploaded_by', $user->id)
+            ->firstOrFail();
+
+        Storage::disk('local')->assertExists($document->file_path);
+
+        Queue::assertPushed(
+            ProcessDocument::class,
+            fn (ProcessDocument $job): bool =>
+                $job->documentId === $document->id
         );
     }
 }
