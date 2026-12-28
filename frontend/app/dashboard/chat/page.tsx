@@ -4,6 +4,7 @@
 import {
     FormEvent,
     useEffect,
+    useCallback,
     useMemo,
     useRef,
     useState,
@@ -88,6 +89,7 @@ export default function ChatPage() {
     const router = useRouter();
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const initialConversationHandled = useRef(false);
 
     const [menuConversationId, setMenuConversationId] = useState<number | null>(null);
     const [editingConversation, setEditingConversation] = useState<Conversation | null>(null);
@@ -277,8 +279,7 @@ export default function ChatPage() {
         }
     }
 
-    async function handleSelectConversation(id: number) {
-
+    const handleSelectConversation = useCallback(async (id: number) => {
         setMenuConversationId(null);
 
         if (sending || loadingConversation) return;
@@ -308,7 +309,33 @@ export default function ChatPage() {
         } finally {
             setLoadingConversation(false);
         }
-    }
+    }, [loadingConversation, router, sending]);
+
+    useEffect(() => {
+        if (loadingHistory || initialConversationHandled.current) return;
+
+        initialConversationHandled.current = true;
+
+        const conversationParam = new URLSearchParams(
+            window.location.search,
+        ).get("conversation");
+
+        if (!conversationParam) return;
+
+        const conversationId = Number(conversationParam);
+
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0) {
+            return;
+        }
+
+        const conversationExists = conversations.some(
+            (conversation) => conversation.id === conversationId,
+        );
+
+        if (!conversationExists) return;
+
+        void handleSelectConversation(conversationId);
+    }, [conversations, handleSelectConversation, loadingHistory]);
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
