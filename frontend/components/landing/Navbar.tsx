@@ -70,7 +70,7 @@ export default function Navbar() {
           width={190}
           height={45}
           priority
-          className="h-auto w-[150px] sm:w-[175px]"
+          className="h-auto w-[165px] sm:w-[190px] lg:w-[210px]"
         />
       </Link>
 
