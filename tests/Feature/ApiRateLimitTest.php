@@ -62,7 +62,7 @@ class ApiRateLimitTest extends TestCase
 
         $this->mock(RagService::class, function ($mock): void {
             $mock->shouldReceive('answer')
-                ->times(3)
+                ->times(30)
                 ->andReturn([
                     'answer' => 'Demo answer',
                     'sources' => [],
