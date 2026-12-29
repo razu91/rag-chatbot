@@ -2,9 +2,10 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
+use App\Models\Tenant;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,11 +16,17 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $tenant = Tenant::firstOrCreate(
+            ['slug' => 'demo'],
+            ['name' => 'Demo Workspace'],
+        );
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $tenant->users()->updateOrCreate(
+            ['email' => 'demo@ragchatbot.com'],
+            [
+                'name' => 'Demo User',
+                'password' => Hash::make('Demo@123456'),
+            ],
+        );
     }
 }
