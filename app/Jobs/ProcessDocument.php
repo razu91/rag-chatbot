@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -32,51 +33,50 @@ class ProcessDocument implements ShouldQueue
     public function handle(
         DocumentIngestionService $ingestionService
     ): void {
-        $document = Document::find($this->documentId);
+        Cache::lock(
+            "document:processing:{$this->documentId}",
+            240
+        )->block(190, function () use ($ingestionService): void {
+            $document = Document::find($this->documentId);
 
-        if (! $document) {
-            return;
-        }
+            if (! $document || $document->status === 'completed') {
+                return;
+            }
 
-        if ($document->status === 'completed') {
-            return;
-        }
+            $disk = Storage::disk('local');
 
-        $disk = Storage::disk('local');
+            if (! $disk->exists($document->file_path)) {
+                throw new RuntimeException(
+                    "Document file not found: {$document->id}"
+                );
+            }
 
-        if (! $disk->exists($document->file_path)) {
-            throw new RuntimeException(
-                "Document file not found: {$document->id}"
-            );
-        }
+            $content = $disk->get($document->file_path);
 
-        $content = $disk->get($document->file_path);
+            if (! is_string($content) || $content === '') {
+                throw new RuntimeException(
+                    "Document file is empty: {$document->id}"
+                );
+            }
 
-        if (! is_string($content) || $content === '') {
-            throw new RuntimeException(
-                "Document file is empty: {$document->id}"
-            );
-        }
+            if ($document->mime_type === 'application/pdf') {
+                $parser = new Parser();
 
-        // Extract text from PDF files.
-        if ($document->mime_type === 'application/pdf') {
-            $parser = new Parser();
+                $pdf = $parser->parseContent($content);
 
-            $pdf = $parser->parseContent($content);
+                $text = $pdf->getText();
+            } else {
+                $text = $content;
+            }
 
-            $text = $pdf->getText();
-        } else {
-            // Existing TXT processing.
-            $text = $content;
-        }
+            if (! is_string($text) || trim($text) === '') {
+                throw new RuntimeException(
+                    "Document contains no readable text: {$document->id}"
+                );
+            }
 
-        if (! is_string($text) || trim($text) === '') {
-            throw new RuntimeException(
-                "Document contains no readable text: {$document->id}"
-            );
-        }
-
-        $ingestionService->ingest($document, $text);
+            $ingestionService->ingest($document, $text);
+        });
     }
 
     public function failed(?Throwable $exception): void
