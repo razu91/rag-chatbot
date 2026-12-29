@@ -69,22 +69,16 @@ class ApiRateLimitTest extends TestCase
                 ]);
         });
 
-        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])
-            ->postJson('/api/chat', [
-                'question' => 'Explain Laravel.',
-            ])->assertOk();
+        for ($i = 0; $i < 30; $i++) {
+            $ip = '192.0.2.'.(intdiv($i, 3) + 10);
 
-        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.11'])
-            ->postJson('/api/chat', [
-                'question' => 'Explain Laravel.',
-            ])->assertOk();
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->postJson('/api/chat', [
+                    'question' => 'Explain Laravel.',
+                ])->assertOk();
+        }
 
-        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.12'])
-            ->postJson('/api/chat', [
-                'question' => 'Explain Laravel.',
-            ])->assertOk();
-
-        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.13'])
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.30'])
             ->postJson('/api/chat', [
                 'question' => 'Explain Laravel.',
             ])->assertTooManyRequests();
@@ -119,17 +113,19 @@ class ApiRateLimitTest extends TestCase
         Queue::fake();
         $this->createUser('demo@ragchatbot.com');
 
-        foreach (['192.0.2.20', '192.0.2.21'] as $ip) {
+        for ($i = 0; $i < 10; $i++) {
+            $ip = '192.0.2.'.(intdiv($i, 2) + 20);
+
             $this->withServerVariables(['REMOTE_ADDR' => $ip])
                 ->postJson('/api/documents', [
                     'file' => UploadedFile::fake()->createWithContent(
-                        'demo-guide.txt',
+                        "demo-guide-{$i}.txt",
                         'Laravel is a PHP framework.',
                     ),
                 ])->assertStatus(202);
         }
 
-        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.22'])
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.30'])
             ->postJson('/api/documents', [
                 'file' => UploadedFile::fake()->createWithContent(
                     'demo-guide-extra.txt',
