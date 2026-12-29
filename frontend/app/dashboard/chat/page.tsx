@@ -17,6 +17,8 @@ import Button from "../../../components/ui/Button";
 interface ChatSource {
     chunk_id: number;
     document_id: number;
+    document_name?: string | null;
+    chunk_index?: number | null;
     content: string;
 }
 
@@ -749,27 +751,58 @@ export default function ChatPage() {
                                             {message.role === "assistant" &&
                                                 message.sources &&
                                                 message.sources.length > 0 && (
-                                                    <div className="mt-6 border-t border-slate-100 pt-4">
-                                                        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                                            Sources ({message.sources.length})
-                                                        </h3>
+                                                    <div className="mt-5 border-t border-slate-100 pt-3">
+                                                        <div className="mb-2 flex items-center gap-2">
+                                                            <svg
+                                                                className="h-3.5 w-3.5 text-slate-400"
+                                                                viewBox="0 0 24 24"
+                                                                fill="none"
+                                                                stroke="currentColor"
+                                                                strokeWidth="1.8"
+                                                                aria-hidden="true"
+                                                            >
+                                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                                                <path d="M14 2v6h6M8 13h8M8 17h8" />
+                                                            </svg>
+                                                            <h3 className="text-xs font-semibold text-slate-500">
+                                                                Sources
+                                                            </h3>
+                                                            <span className="text-xs text-slate-400">
+                                                                {message.sources.length}
+                                                            </span>
+                                                        </div>
 
-                                                        <div className="space-y-3">
-                                                            {message.sources.map((source) => (
-                                                                <div
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {message.sources.map((source, index) => (
+                                                                <details
                                                                     key={source.chunk_id}
-                                                                    className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+                                                                    className="group max-w-full"
                                                                 >
-                                                                    <p className="mb-2 text-xs font-semibold text-slate-500">
-                                                                        Document #{source.document_id}
-                                                                        {" · "}
-                                                                        Chunk #{source.chunk_id}
-                                                                    </p>
-
-                                                                    <p className="whitespace-pre-wrap text-xs leading-6 text-slate-600">
-                                                                        {source.content}
-                                                                    </p>
-                                                                </div>
+                                                                    <summary className="flex max-w-full cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs font-medium text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 [&::-webkit-details-marker]:hidden">
+                                                                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-indigo-50 text-[10px] font-semibold text-indigo-700">
+                                                                            {index + 1}
+                                                                        </span>
+                                                                        <span className="max-w-56 truncate">
+                                                                            {source.document_name || `Document #${source.document_id}`}
+                                                                        </span>
+                                                                        <span className="shrink-0 text-slate-400 group-open:rotate-180 transition-transform" aria-hidden="true">
+                                                                            ▾
+                                                                        </span>
+                                                                    </summary>
+                                                                    <div className="mt-2 w-full max-w-xl rounded-lg border border-slate-200 bg-slate-50 p-3">
+                                                                        <div className="mb-2 flex items-center justify-between gap-3">
+                                                                            <p className="truncate text-xs font-semibold text-slate-600">
+                                                                                {source.document_name || `Document #${source.document_id}`}
+                                                                            </p>
+                                                                            <span className="shrink-0 text-[11px] text-slate-400">
+                                                                                {typeof source.chunk_index === "number" ? `Chunk ${source.chunk_index + 1}` : "Source excerpt"}
+                                                                            </span>
+                                                                        </div>
+                                                                        <p className="whitespace-pre-wrap break-words text-xs leading-6 text-slate-600">
+                                                                            {source.content}
+                                                                        </p>
+                                                                    </div>
+                                                                </details>
                                                             ))}
                                                         </div>
                                                     </div>
