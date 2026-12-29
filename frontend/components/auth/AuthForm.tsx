@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "../../lib/api";
 
@@ -88,9 +89,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
         <div className="mb-8 text-center">
           <Link
             href="/"
-            className="text-2xl font-bold tracking-tight text-gray-900"
+            aria-label="RAG Chatbot home"
+            className="inline-flex items-center justify-center"
           >
-            RAG Chatbot
+            <Image
+              src="/logo.svg"
+              alt="RAG Chatbot"
+              width={220}
+              height={52}
+              priority
+              className="h-auto w-[190px] sm:w-[210px]"
+            />
           </Link>
 
           <h1 className="mt-7 text-2xl font-semibold tracking-tight text-gray-900">
