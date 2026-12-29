@@ -114,11 +114,17 @@ class RagService
 
         return [
             'answer' => trim($answer),
-            'sources' => $chunks->map(fn ($chunk) => [
-                'chunk_id' => $chunk->id,
-                'document_id' => $chunk->document_id,
-                'content' => $chunk->content,
-            ])->values()->all(),
+            'sources' => $chunks->map(function ($chunk) {
+                $document = $chunk->document;
+
+                return [
+                    'chunk_id' => $chunk->id,
+                    'document_id' => $chunk->document_id,
+                    'document_name' => $document?->original_name ?? $document?->title,
+                    'chunk_index' => $chunk->chunk_index,
+                    'content' => $chunk->content,
+                ];
+            })->values()->all(),
         ];
     }
 }
