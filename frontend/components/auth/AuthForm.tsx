@@ -8,6 +8,9 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "../../lib/api";
 
+const DEMO_EMAIL = "demo@ragchatbot.com";
+const DEMO_PASSWORD = "Demo@123456";
+
 interface AuthFormProps {
   mode: "login" | "register";
 }
@@ -17,8 +20,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const isRegister = mode === "register";
 
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(isRegister ? "" : DEMO_EMAIL);
+  const [password, setPassword] = useState(isRegister ? "" : DEMO_PASSWORD);
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
 
   const [loading, setLoading] = useState(false);
@@ -85,7 +88,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-12">
-      <div className="w-full max-w-md">
+      <div className={`w-full ${isRegister ? "max-w-md" : "max-w-4xl"}`}>
         <div className="mb-8 text-center">
           <Link
             href="/"
@@ -121,7 +124,41 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className={isRegister ? "" : "grid gap-6 md:grid-cols-[0.85fr_1.15fr] md:items-start"}>
+          {!isRegister && (
+            <aside className="rounded-2xl border border-blue-100 bg-blue-50 p-6">
+              <div className="flex items-center gap-2 text-blue-700">
+                <span className="text-lg" aria-hidden="true">✦</span>
+                <h2 className="text-base font-semibold">Explore with a demo account</h2>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-gray-600">
+                Try the document assistant using a shared demo workspace. Select the account below to fill in the login form.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail(DEMO_EMAIL);
+                  setPassword(DEMO_PASSWORD);
+                  setError("");
+                  setFieldErrors({});
+                }}
+                disabled={loading}
+                className="mt-5 w-full rounded-xl border border-blue-200 bg-white p-4 text-left transition hover:border-blue-400 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label="Use the public demo account"
+              >
+                <span className="block text-sm font-semibold text-gray-900">Demo User</span>
+                <span className="mt-1 block break-all text-xs text-gray-500">{DEMO_EMAIL}</span>
+                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-blue-700">
+                  Use demo account <span aria-hidden="true">→</span>
+                </span>
+              </button>
+              <p className="mt-4 text-xs leading-5 text-gray-500">
+                This is a shared public account. Do not store personal or sensitive information.
+              </p>
+            </aside>
+          )}
+
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
           {error && (
             <div
               role="alert"
@@ -309,6 +346,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
               {isRegister ? "Sign in" : "Create account"}
             </Link>
           </p>
+          </div>
         </div>
 
         <p className="mt-6 text-center text-xs text-gray-400">
