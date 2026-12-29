@@ -111,6 +111,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
               ? "Get started with your intelligent document assistant."
               : "Sign in to continue to your workspace."}
           </p>
+
+          <Link
+            href="/"
+            className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-gray-500 transition hover:text-blue-600"
+          >
+            <span aria-hidden="true">←</span>
+            Back to home
+          </Link>
         </div>
 
         <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
