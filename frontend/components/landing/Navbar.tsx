@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ApiError, apiRequest } from "@/lib/api";
 
@@ -62,8 +63,15 @@ export default function Navbar() {
 
   return (
     <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
-      <Link href="/" className="text-xl font-bold tracking-tight">
-        RAG<span className="text-indigo-600">Chatbot</span>
+      <Link href="/" aria-label="RAG Chatbot home" className="flex shrink-0 items-center">
+        <Image
+          src="/logo.svg"
+          alt="RAG Chatbot"
+          width={190}
+          height={45}
+          priority
+          className="h-auto w-[150px] sm:w-[175px]"
+        />
       </Link>
 
       <div className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
