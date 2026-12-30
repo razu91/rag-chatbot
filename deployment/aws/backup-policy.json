@@ -1,0 +1,33 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListBackupBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:ListBucketMultipartUploads"
+      ],
+      "Resource": "arn:aws:s3:::rag-chatbot-backups-1798599767",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "rag-chatbot/",
+            "rag-chatbot/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ManageBackupObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": "arn:aws:s3:::rag-chatbot-backups-1798599767/rag-chatbot/*"
+    }
+  ]
+}
