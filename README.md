@@ -20,7 +20,26 @@ RAG Chatbot lets users upload PDF or TXT documents, then ask natural-language qu
 
 The project focuses on the engineering behind a practical RAG system: document ingestion, asynchronous processing, tenant isolation, hybrid retrieval, and production deployment.
 
-## How it works
+## Application preview
+
+The interface is built around a simple workflow: introduce the product, manage a document knowledge base, then ask questions and inspect the retrieved sources.
+
+<p align="center">
+  <img src="docs/readme/landing-page.svg" alt="RAG Chatbot landing page preview" width="100%" />
+</p>
+<p align="center"><em>Landing page — product overview and core capabilities.</em></p>
+
+<p align="center">
+  <img src="docs/readme/document-management.svg" alt="Document upload and management preview" width="100%" />
+</p>
+<p align="center"><em>Document management — upload PDF/TXT files and track processing status.</em></p>
+
+<p align="center">
+  <img src="docs/readme/chat-interface.svg" alt="Chat interface with conversation history and source references" width="100%" />
+</p>
+<p align="center"><em>Chat workspace — conversation history, grounded answers, and source references.</em></p>
+
+## How the RAG pipeline works
 
 ### Document ingestion
 ```mermaid
@@ -46,7 +65,7 @@ flowchart TD
 
 ## The retrieval engine: Hybrid Search + RRF
 
-A single retrieval method can miss useful content. This application combines two complementary approaches:
+A single retrieval method can miss useful content. RAG Chatbot combines two complementary ranked retrieval systems, then merges their results before sending context to Gemini:
 
 | Vector search | Full-text search |
 |---|---|
@@ -54,13 +73,27 @@ A single retrieval method can miss useful content. This application combines two
 | Uses Gemini embeddings and pgvector | Uses PostgreSQL `tsvector` and a GIN index |
 | Useful when wording differs but meaning is similar | Useful for names, terms, and exact phrases |
 
-Each method returns its own ranked list. **Reciprocal Rank Fusion (RRF)** combines those lists into one ranking:
+Each method returns an independently ranked candidate list. **Reciprocal Rank Fusion (RRF)** combines those lists into one ranking without requiring their raw scores to be directly comparable:
+
+```mermaid
+flowchart LR
+    Q[User question] --> V[Vector search]
+    Q --> F[PostgreSQL full-text search]
+    V --> VR[Vector-ranked chunks]
+    F --> FR[Keyword-ranked chunks]
+    VR --> R[RRF rank fusion]
+    FR --> R
+    R --> C[Combined top results]
+    C --> G[Gemini answer + sources]
+```
+
+The fusion score for each document chunk is calculated as:
 
 ```
 RRF(d) = Σ 1 / (k + rank(d))
 ```
 
-Here, `d` is a chunk, `rank(d)` is its position in a result list, and `k` is a constant (60 in this implementation). A chunk appearing near the top of both lists receives a stronger combined score. This gives the RAG pipeline a more balanced set of context than relying on vector similarity alone.
+Here, `d` is a chunk, `rank(d)` is its position in a result list, and `k` is a constant (60 in this implementation). A chunk appearing near the top of both lists receives a stronger combined score. This makes retrieval more robust: semantic matches can recover relevant passages with different wording, while full-text matches preserve exact terms and names. The fused ranking supplies the context used to generate the answer and its source references.
 
 ## Features
 
