@@ -3,24 +3,28 @@
 
 set -Eeuo pipefail
 
-# Project configuration
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_DIR="${PROJECT_ROOT}/backups"
 TIMESTAMP="$(date +'%Y-%m-%d_%H-%M-%S')"
 BACKUP_NAME="rag-chatbot-${TIMESTAMP}"
 
-DB_CONTAINER="${DB_CONTAINER:-rag-chatbot-postgres}"
-DB_NAME="${DB_DATABASE:-rag_chatbot}"
-DB_USER="${DB_USERNAME:-rag_user}"
+COMPOSE_FILE="${COMPOSE_FILE:-compose.production.yaml}"
+ENV_FILE="${ENV_FILE:-.env.production}"
 
-STORAGE_DIR="${PROJECT_ROOT}/storage/app/private"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 
-# AWS S3 configuration
 S3_BUCKET="${S3_BUCKET:-rag-chatbot-backups-1798599767}"
 S3_PREFIX="${S3_PREFIX:-rag-chatbot}"
 S3_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-ap-southeast-1}}"
 S3_DESTINATION="s3://${S3_BUCKET}/${S3_PREFIX%/}/"
+
+cd "${PROJECT_ROOT}"
+
+COMPOSE=(
+    sudo docker compose
+    --env-file "${ENV_FILE}"
+    -f "${COMPOSE_FILE}"
+)
 
 mkdir -p "${BACKUP_DIR}"
 
@@ -32,11 +36,15 @@ cleanup() {
 
 trap cleanup EXIT
 
-echo "Starting RAG Chatbot backup..."
+echo "Starting RAG Chatbot production backup..."
+
+# Validate Compose configuration
+"${COMPOSE[@]}" config --quiet
 
 # Check PostgreSQL
-if ! docker exec "${DB_CONTAINER}" \
-    pg_isready -U "${DB_USER}" -d "${DB_NAME}" >/dev/null 2>&1; then
+if ! "${COMPOSE[@]}" exec -T postgres \
+    sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+    >/dev/null 2>&1; then
     echo "ERROR: PostgreSQL is not available."
     exit 1
 fi
@@ -48,15 +56,15 @@ if ! command -v aws >/dev/null 2>&1; then
 fi
 
 if ! aws sts get-caller-identity --region "${S3_REGION}" >/dev/null 2>&1; then
-    echo "ERROR: AWS authentication failed or expired."
+    echo "ERROR: AWS authentication failed."
     exit 1
 fi
 
 # Database backup
-echo "Creating database backup..."
+echo "Creating PostgreSQL backup..."
 
-docker exec "${DB_CONTAINER}" \
-    pg_dump -U "${DB_USER}" -d "${DB_NAME}" -Fc \
+"${COMPOSE[@]}" exec -T postgres \
+    sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
     > "${TEMP_DIR}/${BACKUP_NAME}.dump"
 
 if [[ ! -s "${TEMP_DIR}/${BACKUP_NAME}.dump" ]]; then
@@ -64,8 +72,7 @@ if [[ ! -s "${TEMP_DIR}/${BACKUP_NAME}.dump" ]]; then
     exit 1
 fi
 
-# Verify database archive
-docker exec -i "${DB_CONTAINER}" \
+"${COMPOSE[@]}" exec -T postgres \
     pg_restore --list \
     < "${TEMP_DIR}/${BACKUP_NAME}.dump" \
     > /dev/null
@@ -75,23 +82,25 @@ echo "Database backup verified."
 # Uploaded files backup
 echo "Creating uploaded files backup..."
 
-if [[ -d "${STORAGE_DIR}" ]]; then
-    tar -czf "${TEMP_DIR}/${BACKUP_NAME}-storage.tar.gz" \
-        -C "${PROJECT_ROOT}/storage/app" private
+"${COMPOSE[@]}" exec -T app \
+    tar -czf - \
+    -C /var/www/html/storage/app private \
+    > "${TEMP_DIR}/${BACKUP_NAME}-storage.tar.gz"
 
-    tar -tzf "${TEMP_DIR}/${BACKUP_NAME}-storage.tar.gz" \
-        > /dev/null
-else
-    echo "ERROR: Private storage directory not found."
+if [[ ! -s "${TEMP_DIR}/${BACKUP_NAME}-storage.tar.gz" ]]; then
+    echo "ERROR: Storage backup is empty."
     exit 1
 fi
+
+tar -tzf "${TEMP_DIR}/${BACKUP_NAME}-storage.tar.gz" > /dev/null
 
 echo "Uploaded files backup verified."
 
 # Generate checksums
 (
     cd "${TEMP_DIR}"
-    sha256sum "${BACKUP_NAME}.dump" \
+    sha256sum \
+        "${BACKUP_NAME}.dump" \
         "${BACKUP_NAME}-storage.tar.gz" \
         > "${BACKUP_NAME}.sha256"
 )
@@ -101,7 +110,7 @@ mv "${TEMP_DIR}"/* "${BACKUP_DIR}/"
 
 echo "Local backup completed."
 
-# Upload all backup files to S3
+# Upload and verify S3 objects
 echo "Uploading backups to AWS S3..."
 
 for FILE in \
