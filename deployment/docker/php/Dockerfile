@@ -39,6 +39,8 @@ RUN composer dump-autoload \
     --no-dev \
     --optimize \
     --no-scripts \
+    && rm -f bootstrap/cache/*.php \
+    && php artisan package:discover --ansi \
     && mkdir -p \
         storage/framework/cache \
         storage/framework/sessions \
